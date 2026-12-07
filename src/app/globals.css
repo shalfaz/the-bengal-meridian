@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: #ffffff;
+  --color-canvas-warm: #f8f9fa;
+  --color-navy: #0b192c;
+  --color-navy-light: #152a47;
+  --color-gold: #c59b27;
+  --color-gold-dark: #9e7a18;
+  --color-crimson: #dc2626;
+  --color-ink: #111827;
+  --color-ink-body: #374151;
+  --color-ink-muted: #6b7280;
+  --color-rule: #e5e7eb;
+
+  --font-serif: var(--font-playfair), var(--font-noto-bengali), Georgia, serif;
+  --font-sans: var(--font-jakarta), var(--font-noto-bengali), system-ui, -apple-system, sans-serif;
+  --font-bengali: var(--font-noto-bengali), Georgia, serif;
+}
+
+html {
+  background-color: #ffffff;
+  color: #111827;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: #374151;
+  background-color: #ffffff;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.lang-bn {
+  font-family: var(--font-bengali);
+}
+
+/* Drop cap for article detail lead paragraph */
+.editorial-dropcap::first-letter {
+  font-family: var(--font-serif);
+  float: left;
+  font-size: 3.75rem;
+  line-height: 0.85;
+  padding-right: 0.6rem;
+  padding-top: 0.25rem;
+  font-weight: 700;
+  color: #0b192c;
+}
+
+/* Subtle ticker animation */
+@keyframes pulse-dot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+.live-dot {
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+
+/* Hide scrollbars cleanly for horizontal category strip on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
