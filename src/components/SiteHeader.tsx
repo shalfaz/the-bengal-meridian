@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   Search,
@@ -32,6 +33,7 @@ export function SiteHeader({ articles }: SiteHeaderProps) {
   const [tickerVisible, setTickerVisible] = useState(true);
   const [tickerIndex, setTickerIndex] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [clockText, setClockText] = useState({
     dhakaDate: "Monday, Dec 7, 2026",
     dhakaTime: "10:05 BST",
@@ -94,14 +96,23 @@ export function SiteHeader({ articles }: SiteHeaderProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  // Show compact brand mark in sticky nav once the masthead scrolls away
+  useEffect(() => {
+    const handleScroll = () => {
+      setIsScrolled(window.scrollY > 110);
+    };
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
   const currentTicker = tickerList[tickerIndex % tickerList.length];
 
   return (
     <>
-      <header className="bg-white text-[#111827]">
-        {/* Top Utility Bar (Slim, 36px) */}
-        <div className="bg-[#0B192C] text-white border-b border-white/10">
-          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 h-9 flex items-center justify-between text-[11px] tracking-wide">
+      {/* Sticky Top Utility Bar (Slim, 36px) */}
+      <div className="sticky top-0 z-50 h-9 bg-[#0B192C] text-white border-b border-white/10">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between text-[11px] tracking-wide">
             <div className="flex items-center gap-3 overflow-hidden">
               <span className="font-medium text-white/95 whitespace-nowrap">
                 {clockText.dhakaDate}
@@ -176,10 +187,11 @@ export function SiteHeader({ articles }: SiteHeaderProps) {
                 </button>
               </div>
             </div>
-          </div>
         </div>
+      </div>
 
-        {/* Main Masthead */}
+      {/* Main Masthead (scrolls away smoothly under the sticky utility bar) */}
+      <header className="bg-white text-[#111827]">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
           <div className="grid grid-cols-12 items-center gap-3">
             {/* Left: Mobile Menu / Edition Tag */}
@@ -202,11 +214,13 @@ export function SiteHeader({ articles }: SiteHeaderProps) {
               </div>
             </div>
 
-            {/* Center: Authoritative Masthead Lockup */}
+            {/* Center: Pure Broadsheet Serif Masthead Lockup */}
             <div className="col-span-6 text-center">
               <Link href="/" className="inline-block group">
                 <h1 className="font-editorial text-2xl sm:text-4xl lg:text-[44px] font-bold tracking-tight text-[#0B192C] leading-none">
-                  {lang === "bn" ? "দ্য বেঙ্গল মেরিডিয়ান" : "THE BENGAL MERIDIAN"}
+                  {lang === "bn"
+                    ? "দ্য বেঙ্গল মেরিডিয়ান"
+                    : "THE BENGAL MERIDIAN"}
                 </h1>
                 <div className="flex items-center justify-center gap-2.5 mt-2">
                   <span className="hidden sm:block h-[1px] w-8 bg-[#C59B27]" />
@@ -241,13 +255,34 @@ export function SiteHeader({ articles }: SiteHeaderProps) {
         </div>
       </header>
 
-      {/* Sticky Category Navigation Bar */}
+      {/* Sticky Category Navigation Bar (docks directly beneath the 36px utility bar) */}
       <nav
-        className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-y border-[#E5E7EB]"
+        className="sticky top-9 z-40 bg-white/95 backdrop-blur-sm border-y border-[#E5E7EB]"
         aria-label="Primary sections"
       >
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6">
-          <ul className="flex items-center lg:justify-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar h-11">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 flex items-center gap-3">
+          {/* Compact Brand Emblem: always visible on mobile, and visible on desktop when scrolled past masthead */}
+          <Link
+            href="/"
+            aria-label="The Bengal Meridian"
+            className={`shrink-0 overflow-hidden transition-all duration-300 flex items-center max-w-[110px] opacity-100 mr-1 ${
+              isScrolled
+                ? "lg:max-w-[110px] lg:opacity-100 lg:mr-1"
+                : "lg:max-w-0 lg:opacity-0 lg:mr-0 lg:pointer-events-none"
+            }`}
+          >
+            <span className="inline-flex items-center bg-[#0B192C] px-1.5 py-0.5 rounded-xs border border-[#C59B27]/60">
+              <Image
+                src="/logo/tbm_logo.jpg"
+                alt="The Bengal Meridian"
+                width={100}
+                height={60}
+                className="h-6 w-auto object-contain"
+              />
+            </span>
+          </Link>
+
+          <ul className="flex-1 flex items-center lg:justify-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar h-11">
             <li>
               <Link
                 href="/"
