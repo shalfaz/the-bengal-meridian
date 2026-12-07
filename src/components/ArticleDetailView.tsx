@@ -181,7 +181,7 @@ export function ArticleDetailView({
         <div className="max-w-4xl mx-auto mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Left Sticky Share Rail */}
           <aside className="lg:col-span-2">
-            <div className="lg:sticky lg:top-20 flex lg:flex-col items-center gap-2 pb-4 lg:pb-0 border-b lg:border-b-0 border-[#E5E7EB]">
+            <div className="lg:sticky lg:top-28 flex lg:flex-col items-center gap-2 pb-4 lg:pb-0 border-b lg:border-b-0 border-[#E5E7EB]">
               <span className="hidden lg:block text-[10px] font-bold uppercase tracking-[0.18em] text-[#6B7280] mb-1">
                 {t("Share", "শেয়ার")}
               </span>

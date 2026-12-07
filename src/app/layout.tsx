@@ -42,6 +42,11 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL || "https://tbmeridian.com"
   ),
+  icons: {
+    icon: [{ url: "/logo/tbm_favicon.jpg", type: "image/jpeg" }],
+    shortcut: "/logo/tbm_favicon.jpg",
+    apple: "/logo/tbm_favicon.jpg",
+  },
 };
 
 export default async function RootLayout({

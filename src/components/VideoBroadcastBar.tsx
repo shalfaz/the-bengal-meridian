@@ -104,7 +104,7 @@ export function VideoBroadcastBar({ videos }: VideoBroadcastBarProps) {
       {/* Interactive Video Modal Player */}
       {activeVideo && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
           onClick={() => setActiveVideo(null)}
           role="dialog"
           aria-modal="true"
