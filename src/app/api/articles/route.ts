@@ -7,6 +7,8 @@ import {
 } from "@/lib/articles";
 import { AUTHORS } from "@/data/demoNews";
 import { slugify } from "@/lib/format";
+import { ADMIN_SESSION_COOKIE, isValidAdminSession } from "@/lib/adminAuth";
+import { isHomepagePlacement } from "@/lib/homepagePlacement";
 import type { CategorySlug } from "@/types/news";
 
 export async function GET(request: NextRequest) {
@@ -14,6 +16,18 @@ export async function GET(request: NextRequest) {
   const category = searchParams.get("category");
   const query = searchParams.get("q")?.trim().toLowerCase();
   const includeDrafts = searchParams.get("all") === "true";
+  if (includeDrafts) {
+    const sessionToken = request.cookies.get(ADMIN_SESSION_COOKIE)?.value;
+    if (!(await isValidAdminSession(sessionToken))) {
+      return NextResponse.json(
+        { error: "Authentication required.", loginUrl: "/admin/login" },
+        {
+          status: 401,
+          headers: { "Cache-Control": "no-store", Location: "/admin/login" },
+        }
+      );
+    }
+  }
 
   const articles = includeDrafts
     ? await getAllArticlesForAdmin()
@@ -41,8 +55,28 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const sessionToken = request.cookies.get(ADMIN_SESSION_COOKIE)?.value;
+  if (!(await isValidAdminSession(sessionToken))) {
+    return NextResponse.json(
+      { error: "Authentication required.", loginUrl: "/admin/login" },
+      {
+        status: 401,
+        headers: { "Cache-Control": "no-store", Location: "/admin/login" },
+      }
+    );
+  }
+
   try {
     const body = await request.json();
+    if (
+      body.homepagePlacement !== undefined &&
+      !isHomepagePlacement(body.homepagePlacement)
+    ) {
+      return NextResponse.json(
+        { error: "Invalid homepage placement." },
+        { status: 400 }
+      );
+    }
     const title = String(body.title ?? "").trim();
     if (!title) {
       return NextResponse.json(
@@ -94,7 +128,13 @@ export async function POST(request: NextRequest) {
             .map((s) => s.trim())
             .filter(Boolean),
       keyTakeawaysBn: [],
-      category: (body.category as CategorySlug) || "national",
+      category:
+        body.homepagePlacement === "video"
+          ? "video"
+          : ((body.category as CategorySlug) || "national"),
+      homepagePlacement: isHomepagePlacement(body.homepagePlacement)
+        ? body.homepagePlacement
+        : undefined,
       tags: Array.isArray(body.tags)
         ? body.tags
         : String(body.tags || "")
@@ -111,9 +151,12 @@ export async function POST(request: NextRequest) {
       publishedAt: now,
       updatedAt: now,
       readTimeMinutes: Math.max(2, Math.ceil(content.join(" ").split(" ").length / 180)),
-      isBreaking: Boolean(body.isBreaking),
-      isFeatured: Boolean(body.isFeatured),
-      isSpotlight: Boolean(body.isSpotlight),
+      isBreaking:
+        body.homepagePlacement === "latest" || Boolean(body.isBreaking),
+      isFeatured:
+        body.homepagePlacement === "lead" || Boolean(body.isFeatured),
+      isSpotlight:
+        body.homepagePlacement === "spotlight" || Boolean(body.isSpotlight),
       isLive: Boolean(body.isLive),
       status: body.status === "draft" ? "draft" : "published",
     });

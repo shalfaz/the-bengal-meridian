@@ -18,9 +18,9 @@ const cached: MongooseCache = global._mongooseCache ?? {
 global._mongooseCache = cached;
 
 /**
- * Connects to MongoDB if MONGODB_URI is configured.
- * Returns null gracefully when running without a live MongoDB URI
- * so the application falls back seamlessly to the rich pre-seeded demo store.
+ * Connects to MongoDB when MONGODB_URI is configured. A missing URI keeps
+ * local development on the in-memory demo store; configured connection errors
+ * are surfaced so writes cannot appear successful while only living in memory.
  */
 export async function connectToDatabase(): Promise<typeof mongoose | null> {
   const uri = process.env.MONGODB_URI;
@@ -47,10 +47,6 @@ export async function connectToDatabase(): Promise<typeof mongoose | null> {
     return cached.conn;
   } catch (err) {
     cached.promise = null;
-    console.warn(
-      "[The Bengal Meridian] MongoDB connection unavailable; falling back to demo editorial store.",
-      err instanceof Error ? err.message : err
-    );
-    return null;
+    throw err;
   }
 }

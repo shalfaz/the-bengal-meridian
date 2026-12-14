@@ -11,6 +11,14 @@ export type CategorySlug =
   | "culture"
   | "video";
 
+export type HomepagePlacement =
+  | "lead"
+  | "latest"
+  | "most-read"
+  | "spotlight"
+  | "category"
+  | "video";
+
 export interface CategoryMeta {
   slug: CategorySlug;
   nameEn: string;
@@ -45,6 +53,7 @@ export interface Article {
   keyTakeaways: string[];
   keyTakeawaysBn: string[];
   category: CategorySlug;
+  homepagePlacement?: HomepagePlacement;
   tags: string[];
   author: AuthorProfile;
   imageUrl: string;
