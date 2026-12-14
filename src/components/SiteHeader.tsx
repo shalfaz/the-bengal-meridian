@@ -12,6 +12,8 @@ import {
   X,
   Menu,
   SlidersHorizontal,
+  LogIn,
+  LogOut,
 } from "lucide-react";
 import type { Article } from "@/types/news";
 import { CATEGORIES } from "@/data/categories";
@@ -34,6 +36,9 @@ export function SiteHeader({ articles }: SiteHeaderProps) {
   const [tickerIndex, setTickerIndex] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [editorSession, setEditorSession] = useState<boolean | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
   const [clockText, setClockText] = useState({
     dhakaDate: "Monday, Dec 7, 2026",
     dhakaTime: "10:05 BST",
@@ -42,6 +47,36 @@ export function SiteHeader({ articles }: SiteHeaderProps) {
 
   const breakingArticles = articles.filter((a) => a.isBreaking);
   const tickerList = breakingArticles.length > 0 ? breakingArticles : articles.slice(0, 3);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to check newsroom session.");
+        const result = await response.json();
+        if (active) setEditorSession(result.authenticated === true);
+      })
+      .catch(() => {
+        if (active) setEditorSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleNewsroomLogout = async () => {
+    setLoggingOut(true);
+    setLogoutError(false);
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Unable to log out of the newsroom.");
+      window.location.reload();
+    } catch {
+      setLogoutError(true);
+    } finally {
+      setLoggingOut(false);
+    }
+  };
 
   // Live Dhaka & GMT clock
   useEffect(() => {
@@ -186,6 +221,38 @@ export function SiteHeader({ articles }: SiteHeaderProps) {
                   বাং
                 </button>
               </div>
+
+              {editorSession === null ? (
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-6 w-6 shrink-0"
+                />
+              ) : editorSession ? (
+                <button
+                  type="button"
+                  title="Logout from Newsroom"
+                  aria-label="Logout from Newsroom"
+                  disabled={loggingOut}
+                  onClick={handleNewsroomLogout}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-[#C59B27] hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#C59B27] disabled:opacity-60"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <Link
+                  href="/admin/login"
+                  title="Newsroom Login"
+                  aria-label="Newsroom Login"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-white/75 hover:bg-white/10 hover:text-[#C59B27] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#C59B27]"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                </Link>
+              )}
+              {logoutError && (
+                <span role="alert" className="sr-only">
+                  Could not log out from the newsroom. Please try again.
+                </span>
+              )}
             </div>
         </div>
       </div>

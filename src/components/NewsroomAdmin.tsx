@@ -14,11 +14,18 @@ import {
   X,
   Edit3,
   FileText,
+  Languages,
+  LogOut,
 } from "lucide-react";
-import type { Article, CategorySlug } from "@/types/news";
+import type { Article, CategorySlug, HomepagePlacement } from "@/types/news";
 import { CATEGORIES, CATEGORY_MAP } from "@/data/categories";
 import { AUTHORS } from "@/data/demoNews";
 import { formatRelativeTime } from "@/lib/format";
+import {
+  getHomepagePlacement,
+  getHomepagePlacementLabel,
+  HOMEPAGE_PLACEMENTS,
+} from "@/lib/homepagePlacement";
 
 interface NewsroomAdminProps {
   initialArticles: Article[];
@@ -28,6 +35,9 @@ const EMPTY_FORM = {
   id: "",
   title: "",
   titleBn: "",
+  summaryBn: "",
+  contentBn: "",
+  homepagePlacement: "category" as HomepagePlacement,
   subtitle: "",
   excerpt: "",
   content: "",
@@ -50,9 +60,11 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
   const [articles, setArticles] = useState<Article[]>(initialArticles);
   const [filterText, setFilterText] = useState("");
   const [filterCategory, setFilterCategory] = useState<CategorySlug | "all">("all");
+  const [filterPlacement, setFilterPlacement] = useState<HomepagePlacement | "all">("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [translating, setTranslating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -64,14 +76,21 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
     const q = filterText.trim().toLowerCase();
     return articles.filter((a) => {
       if (filterCategory !== "all" && a.category !== filterCategory) return false;
+      if (
+        filterPlacement !== "all" &&
+        getHomepagePlacement(a, articles) !== filterPlacement
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         a.title.toLowerCase().includes(q) ||
+        a.titleBn.toLowerCase().includes(q) ||
         a.author.name.toLowerCase().includes(q) ||
         a.category.toLowerCase().includes(q)
       );
     });
-  }, [articles, filterText, filterCategory]);
+  }, [articles, filterText, filterCategory, filterPlacement]);
 
   const stats = useMemo(
     () => ({
@@ -93,6 +112,9 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
       id: article.id,
       title: article.title,
       titleBn: article.titleBn,
+      summaryBn: article.excerptBn,
+      contentBn: article.contentBn.join("\n\n"),
+      homepagePlacement: getHomepagePlacement(article, articles),
       subtitle: article.subtitle,
       excerpt: article.excerpt,
       content: article.content.join("\n\n"),
@@ -111,6 +133,124 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
     setModalOpen(true);
   };
 
+  const handleTranslate = async () => {
+    setTranslating(true);
+    try {
+      const res = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: form.title,
+          summary: form.excerpt,
+          content: form.content,
+        }),
+      });
+      if (handleUnauthorized(res)) return;
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Bangla translation failed.");
+        return;
+      }
+
+      setForm((current) => ({
+        ...current,
+        titleBn: data.titleBn,
+        summaryBn: data.summaryBn,
+        contentBn: data.contentBn.join("\n\n"),
+      }));
+      showToast("Bangla translation is ready for editorial review.");
+    } catch {
+      showToast("Unable to reach the translation service. Please try again.");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const handleUnauthorized = (response: Response) => {
+    if (response.status !== 401) return false;
+    window.location.assign("/admin/login");
+    return true;
+  };
+
+  const updatePlacement = async (
+    article: Article,
+    homepagePlacement: HomepagePlacement
+  ) => {
+    const res = await fetch(`/api/articles/${article.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        homepagePlacement,
+        ...(homepagePlacement !== "video" && article.category === "video"
+          ? { category: "national" }
+          : {}),
+      }),
+    });
+    if (handleUnauthorized(res)) return;
+    const data = await res.json();
+    if (!res.ok || !data.article) {
+      showToast(data.error || "Unable to update homepage placement.");
+      return;
+    }
+
+    setArticles((previous) =>
+      previous.map((item) => {
+        if (item.id === data.article.id) return data.article;
+        if (homepagePlacement === "lead") {
+          return {
+            ...item,
+            isFeatured: false,
+            homepagePlacement: undefined,
+          };
+        }
+        return item;
+      })
+    );
+    showToast("Homepage placement updated.");
+    router.refresh();
+  };
+
+  const handlePlacementChange = (homepagePlacement: HomepagePlacement) => {
+    setForm((current) => {
+      const next = { ...current, homepagePlacement };
+      if (homepagePlacement !== "video" && current.category === "video") {
+        next.category = "national";
+      }
+      if (homepagePlacement === "lead") {
+        next.isFeatured = true;
+        next.isSpotlight = false;
+      } else if (homepagePlacement === "latest") {
+        next.isBreaking = true;
+        next.isFeatured = false;
+        next.isSpotlight = false;
+      } else if (homepagePlacement === "spotlight") {
+        next.isSpotlight = true;
+        next.isFeatured = false;
+      } else if (homepagePlacement === "video") {
+        next.category = "video";
+        next.isFeatured = false;
+        next.isSpotlight = false;
+      } else {
+        next.isFeatured = false;
+        next.isSpotlight = false;
+      }
+      return next;
+    });
+  };
+
+  const handleLogout = async () => {
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) {
+        showToast("Unable to complete logout. Please try again.");
+        return;
+      }
+      window.location.assign("/admin/login");
+    } catch {
+      showToast("Unable to reach the logout service. Please try again.");
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -122,9 +262,15 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
           body: JSON.stringify({
             title: form.title,
             titleBn: form.titleBn || form.title,
+            homepagePlacement: form.homepagePlacement,
             subtitle: form.subtitle,
             excerpt: form.excerpt,
+            excerptBn: form.summaryBn || form.excerpt,
             content: form.content
+              .split(/\n\n+/)
+              .map((p) => p.trim())
+              .filter(Boolean),
+            contentBn: form.contentBn
               .split(/\n\n+/)
               .map((p) => p.trim())
               .filter(Boolean),
@@ -146,12 +292,19 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
             status: form.status,
           }),
         });
+        if (handleUnauthorized(res)) return;
         const data = await res.json();
         if (res.ok && data.article) {
           setArticles((prev) =>
             prev.map((a) => {
               if (a.id === data.article.id) return data.article;
-              if (form.isFeatured) return { ...a, isFeatured: false };
+              if (form.isFeatured) {
+                return {
+                  ...a,
+                  isFeatured: false,
+                  homepagePlacement: undefined,
+                };
+              }
               return a;
             })
           );
@@ -163,8 +316,16 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
         const res = await fetch("/api/articles", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(form),
+          body: JSON.stringify({
+            ...form,
+            excerptBn: form.summaryBn,
+            contentBn: form.contentBn
+              .split(/\n\n+/)
+              .map((p) => p.trim())
+              .filter(Boolean),
+          }),
         });
+        if (handleUnauthorized(res)) return;
         const data = await res.json();
         if (res.ok && data.article) {
           setArticles((prev) => {
@@ -197,15 +358,29 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
     const res = await fetch(`/api/articles/${article.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [field]: nextValue }),
+      body: JSON.stringify({
+        [field]: nextValue,
+        ...(field === "isFeatured" && nextValue
+          ? { homepagePlacement: "lead" }
+          : field === "isBreaking" && nextValue
+            ? { homepagePlacement: "latest" }
+            : field === "isFeatured" || field === "isBreaking"
+              ? { homepagePlacement: "category" }
+              : {}),
+      }),
     });
+    if (handleUnauthorized(res)) return;
     const data = await res.json();
     if (res.ok && data.article) {
       setArticles((prev) =>
         prev.map((a) => {
           if (a.id === data.article.id) return data.article;
           if (field === "isFeatured" && nextValue === true) {
-            return { ...a, isFeatured: false };
+            return {
+              ...a,
+              isFeatured: false,
+              homepagePlacement: undefined,
+            };
           }
           return a;
         })
@@ -217,6 +392,7 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
 
   const handleDelete = async (article: Article) => {
     const res = await fetch(`/api/articles/${article.id}`, { method: "DELETE" });
+    if (handleUnauthorized(res)) return;
     if (res.ok) {
       setArticles((prev) => prev.filter((a) => a.id !== article.id));
       showToast("Article removed from newsroom.");
@@ -240,14 +416,24 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
               Publish dispatches, promote lead stories, and manage live breaking alerts in real time.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B192C] text-white text-xs font-bold uppercase tracking-wider hover:bg-[#152A47] transition-colors"
-          >
-            <Plus className="w-4 h-4 text-[#C59B27]" />
-            New Dispatch
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B192C] text-white text-xs font-bold uppercase tracking-wider hover:bg-[#152A47] transition-colors"
+            >
+              <Plus className="w-4 h-4 text-[#C59B27]" />
+              New Dispatch
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#0B192C] text-[#0B192C] text-xs font-bold uppercase tracking-wider hover:bg-[#0B192C] hover:text-white transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              Logout
+            </button>
+          </div>
         </div>
 
         {/* Toast Notification */}
@@ -320,6 +506,21 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
               </option>
             ))}
           </select>
+          <select
+            value={filterPlacement}
+            onChange={(e) =>
+              setFilterPlacement(e.target.value as HomepagePlacement | "all")
+            }
+            aria-label="Filter by homepage placement"
+            className="px-3 py-2 text-sm border border-[#E5E7EB] bg-white text-[#111827] focus:outline-none focus:border-[#0B192C]"
+          >
+            <option value="all">All Placements</option>
+            {HOMEPAGE_PLACEMENTS.map((placement) => (
+              <option key={placement.value} value={placement.value}>
+                {placement.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Articles Management Table */}
@@ -329,6 +530,7 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
               <tr className="border-b border-[#E5E7EB] bg-[#F8F9FA] text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
                 <th className="py-3 px-4">Headline & Reporter</th>
                 <th className="py-3 px-4">Section</th>
+                <th className="py-3 px-4">Homepage Placement</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Flags</th>
                 <th className="py-3 px-4 text-right">Actions</th>
@@ -350,6 +552,31 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
                     <span className="text-xs font-bold uppercase tracking-wider text-[#C59B27]">
                       {CATEGORY_MAP[article.category]?.nameEn ?? article.category}
                     </span>
+                  </td>
+                  <td className="py-3.5 px-4 min-w-[220px]">
+                    <span className="inline-block px-2 py-1 mb-1.5 bg-[#F8F9FA] border border-[#E5E7EB] text-[10px] font-bold uppercase tracking-wider text-[#0B192C]">
+                      {getHomepagePlacementLabel(
+                        getHomepagePlacement(article, articles),
+                        CATEGORY_MAP[article.category]?.nameEn ?? article.category
+                      )}
+                    </span>
+                    <select
+                      aria-label={`Homepage placement for ${article.title}`}
+                      value={getHomepagePlacement(article, articles)}
+                      onChange={(event) =>
+                        updatePlacement(
+                          article,
+                          event.target.value as HomepagePlacement
+                        )
+                      }
+                      className="block w-full px-2 py-1.5 border border-[#E5E7EB] bg-white text-xs text-[#374151]"
+                    >
+                      {HOMEPAGE_PLACEMENTS.map((placement) => (
+                        <option key={placement.value} value={placement.value}>
+                          {placement.label}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
                     <button
@@ -492,12 +719,19 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
                   </label>
                   <select
                     value={form.category}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const category = e.target.value as CategorySlug;
                       setForm({
                         ...form,
-                        category: e.target.value as CategorySlug,
-                      })
-                    }
+                        category,
+                        homepagePlacement:
+                          category === "video"
+                            ? "video"
+                            : form.homepagePlacement === "video"
+                              ? "category"
+                              : form.homepagePlacement,
+                      });
+                    }}
                     className="w-full px-3 py-2 border border-[#E5E7EB] text-sm bg-white"
                   >
                     {CATEGORIES.map((c) => (
@@ -507,6 +741,30 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
                     ))}
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#374151] mb-1">
+                    Homepage Placement / Section
+                  </label>
+                  <select
+                    value={form.homepagePlacement}
+                    onChange={(event) =>
+                      handlePlacementChange(
+                        event.target.value as HomepagePlacement
+                      )
+                    }
+                    className="w-full px-3 py-2 border border-[#E5E7EB] text-sm bg-white"
+                  >
+                    {HOMEPAGE_PLACEMENTS.map((placement) => (
+                      <option key={placement.value} value={placement.value}>
+                        {placement.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p className="sm:col-span-2 -mt-2 text-xs leading-relaxed text-[#6B7280]">
+                  Lead Cover Story selects the main front-page lead. Latest Wire / Breaking adds the breaking ticker and keeps the story eligible for the newest-items column. Most Read is ranked automatically by views and cannot be forced into the top five. Spotlight appears in the investigations strip. Category follows the selected section; the homepage has dedicated Business, World, Opinion, Tech and Sports modules, while other categories appear in the latest list and their category archive. Video Reports uses the Video category and appears in the homepage broadcast strip (up to four reports).
+                </p>
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-[#374151] mb-1">
@@ -572,6 +830,58 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
                   />
                 </div>
 
+                <div className="sm:col-span-2 flex items-center justify-between gap-3 border-t border-[#E5E7EB] pt-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#374151]">
+                    Bangla Translation
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleTranslate}
+                    disabled={translating || !form.title.trim()}
+                    className="inline-flex items-center gap-2 px-3 py-2 bg-[#C59B27] text-[#0B192C] text-xs font-bold uppercase tracking-wider hover:bg-[#D8B64E] disabled:opacity-50"
+                  >
+                    <Languages className="w-4 h-4" />
+                    {translating ? "Translating..." : "Translate to Bangla (AI)"}
+                  </button>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#374151] mb-1">
+                    Headline (Bangla)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.titleBn}
+                    onChange={(e) => setForm({ ...form, titleBn: e.target.value })}
+                    placeholder="বাংলা শিরোনাম..."
+                    className="w-full px-3 py-2 border border-[#E5E7EB] text-sm focus:outline-none focus:border-[#0B192C]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#374151] mb-1">
+                    Summary (Bangla)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={form.summaryBn}
+                    onChange={(e) => setForm({ ...form, summaryBn: e.target.value })}
+                    className="w-full px-3 py-2 border border-[#E5E7EB] text-sm focus:outline-none focus:border-[#0B192C]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#374151] mb-1">
+                    Full Article Body (Bangla)
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={form.contentBn}
+                    onChange={(e) => setForm({ ...form, contentBn: e.target.value })}
+                    className="w-full px-3 py-2 border border-[#E5E7EB] text-sm focus:outline-none focus:border-[#0B192C]"
+                  />
+                </div>
+
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold uppercase tracking-wider text-[#374151] mb-1">
                     Hero Image URL (Unsplash / Cloudinary)
@@ -622,9 +932,18 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
                     <input
                       type="checkbox"
                       checked={form.isBreaking}
-                      onChange={(e) =>
-                        setForm({ ...form, isBreaking: e.target.checked })
-                      }
+                      onChange={(e) => {
+                        const isBreaking = e.target.checked;
+                        setForm({
+                          ...form,
+                          isBreaking,
+                          homepagePlacement: isBreaking
+                            ? "latest"
+                            : form.homepagePlacement === "latest"
+                              ? "category"
+                              : form.homepagePlacement,
+                        });
+                      }}
                     />
                     Breaking News Ticker
                   </label>
@@ -632,9 +951,18 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
                     <input
                       type="checkbox"
                       checked={form.isFeatured}
-                      onChange={(e) =>
-                        setForm({ ...form, isFeatured: e.target.checked })
-                      }
+                      onChange={(e) => {
+                        const isFeatured = e.target.checked;
+                        setForm({
+                          ...form,
+                          isFeatured,
+                          homepagePlacement: isFeatured
+                            ? "lead"
+                            : form.homepagePlacement === "lead"
+                              ? "category"
+                              : form.homepagePlacement,
+                        });
+                      }}
                     />
                     Promote to Front-Page Lead
                   </label>
@@ -642,9 +970,18 @@ export function NewsroomAdmin({ initialArticles }: NewsroomAdminProps) {
                     <input
                       type="checkbox"
                       checked={form.isSpotlight}
-                      onChange={(e) =>
-                        setForm({ ...form, isSpotlight: e.target.checked })
-                      }
+                      onChange={(e) => {
+                        const isSpotlight = e.target.checked;
+                        setForm({
+                          ...form,
+                          isSpotlight,
+                          homepagePlacement: isSpotlight
+                            ? "spotlight"
+                            : form.homepagePlacement === "spotlight"
+                              ? "category"
+                              : form.homepagePlacement,
+                        });
+                      }}
                     />
                     Spotlight Investigation
                   </label>

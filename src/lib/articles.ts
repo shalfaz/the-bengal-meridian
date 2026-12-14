@@ -44,6 +44,10 @@ function serializeDoc(doc: Record<string, unknown>): Article {
       ? doc.keyTakeawaysBn.map(String)
       : [],
     category: doc.category as CategorySlug,
+    homepagePlacement:
+      typeof doc.homepagePlacement === "string"
+        ? (doc.homepagePlacement as Article["homepagePlacement"])
+        : undefined,
     tags: Array.isArray(doc.tags) ? doc.tags.map(String) : [],
     author: doc.author as Article["author"],
     imageUrl: String(doc.imageUrl),
@@ -78,8 +82,15 @@ async function ensureSeededIfMongo(): Promise<boolean> {
       publishedAt: new Date(rest.publishedAt),
       updatedAt: new Date(rest.updatedAt),
     }));
-    await ArticleModel.insertMany(seedPayload, { ordered: false }).catch(
-      () => undefined
+    await ArticleModel.bulkWrite(
+      seedPayload.map((article) => ({
+        updateOne: {
+          filter: { slug: article.slug },
+          update: { $setOnInsert: article },
+          upsert: true,
+        },
+      })),
+      { ordered: false }
     );
   }
   return true;
@@ -139,7 +150,10 @@ export async function createArticle(
     if (payload.isFeatured) {
       await ArticleModel.updateMany(
         { isFeatured: true },
-        { $set: { isFeatured: false } }
+        {
+          $set: { isFeatured: false },
+          $unset: { homepagePlacement: 1 },
+        }
       );
     }
     const created = await ArticleModel.create({
@@ -155,6 +169,7 @@ export async function createArticle(
   if (payload.isFeatured) {
     for (const item of store) {
       item.isFeatured = false;
+      item.homepagePlacement = undefined;
     }
   }
   const created: Article = {
@@ -175,7 +190,10 @@ export async function updateArticle(
     if (patch.isFeatured) {
       await ArticleModel.updateMany(
         { isFeatured: true },
-        { $set: { isFeatured: false } }
+        {
+          $set: { isFeatured: false },
+          $unset: { homepagePlacement: 1 },
+        }
       );
     }
     const query = idOrSlug.match(/^[0-9a-fA-F]{24}$/)
@@ -184,7 +202,7 @@ export async function updateArticle(
     const updated = await ArticleModel.findOneAndUpdate(
       query,
       { $set: { ...patch, updatedAt: new Date() } },
-      { new: true }
+      { new: true, runValidators: true }
     ).lean<ArticleDocument | null>();
     return updated
       ? serializeDoc(updated as unknown as Record<string, unknown>)
@@ -198,6 +216,7 @@ export async function updateArticle(
   if (patch.isFeatured) {
     for (const item of store) {
       item.isFeatured = false;
+      item.homepagePlacement = undefined;
     }
   }
 

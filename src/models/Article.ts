@@ -44,6 +44,10 @@ const ArticleSchema = new Schema(
       ],
       index: true,
     },
+    homepagePlacement: {
+      type: String,
+      enum: ["lead", "latest", "most-read", "spotlight", "category", "video"],
+    },
     tags: { type: [String], default: [], index: true },
     author: { type: AuthorSchema, required: true },
     imageUrl: { type: String, required: true },
